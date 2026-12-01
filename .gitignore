@@ -15,3 +15,6 @@ figures/**
 analysis/00_multiqc/its/*
 /analysis/00_multiqc/16s
 /analysis/00_multiqc/16s_multiqc/multiqc_data
+/ASV_tables/ven/analysis/00_multiqc/fastqc
+/ASV_tables/ven/data/01_DADA2
+/raw_asvs
