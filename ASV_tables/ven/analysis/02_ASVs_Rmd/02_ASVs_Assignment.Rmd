@@ -29,7 +29,7 @@ knitr::opts_chunk$set(echo = TRUE,
 ## Semilla y threads
 ```{r set-seed}
 # Set the seed for reproducibility
-set.seed(9473)
+set.seed(13579)
 
 # Let's make a parameter to set the number of threads 
 n_threads = 20
@@ -75,25 +75,16 @@ pacman::p_load(tidyverse, devtools, dada2,
 ## Cargar fastqs
 ```{r load-filtered-fastqs}
 # Place filtered seq files into a variable 
-filtered_fastqs_path <- "data/its/01_DADA2/filtered_fastqs"
+filtered_fastqs_path <- "data/01_DADA2/filtered_fastqs"
 
 # Intuition check:
 filtered_fastqs_path
 
 # Create Forward vector 
 filtered_forward_reads <- 
-  list.files(filtered_fastqs_path, pattern = "R1_filtered.fastq.gz",
-             full.names = TRUE)
+  list.files(filtered_fastqs_path, full.names = TRUE)
 # Check 
 filtered_forward_reads[1:5]
-
-# Reverse vector 
-filtered_reverse_reads <- 
-    list.files(filtered_fastqs_path, pattern = "R2_filtered.fastq.gz",
-             full.names = TRUE)
-
-# Check 
-filtered_reverse_reads[1:5]
 ```
 
 ## Nombres de muestras
@@ -107,42 +98,19 @@ head(sample_names)
 
 # Prediccion de errores
 
-## Funcion de estimacion para bins
-```{r binning-function}
-# Declarar los bins del secuenciador
-binnedQs <- c(2, 11, 25, 37)
-
-# Crear la funcion en base a los bins
-binnedErrFun <- makeBinnedQualErrfun(binnedQs)
-```
-
 ## Calcular los errores 
 ```{r learn-errors, fig.width=12, fig.height=8}
 # Forward Reads con binned err fun
 error_forward_reads <- 
-  learnErrors(filtered_forward_reads, multithread = n_threads, nbases = 3e8, errorEstimationFunction = binnedErrFun)
+  learnErrors(filtered_forward_reads, multithread = n_threads)
 
 # Forward Error Plot 
 forward_error_plot <- 
   plotErrors(error_forward_reads, nominalQ = TRUE) + 
   labs(title = "Forward Reads: Error Model")
 
-# Reverse Reads con binned err fun
-error_reverse_reads <- 
-  learnErrors(filtered_reverse_reads, multithread = n_threads, nbases = 3e8, errorEstimationFunction = binnedErrFun)
-
-# Reverse Error Plot 
-reverse_error_plot <- 
-  plotErrors(error_reverse_reads, nominalQ = TRUE) + 
-  labs(title = "Reverse Reads: Error Model")
-
-# Look at the plots together 
-forward_error_plot + reverse_error_plot
+forward_error_plot
 ```
-
-<span style="color: red;">Preguntas 1: La secuencia tenia calidades binned y como se ajusto la curva de error? 
-
-[La secuencia tenia bins en: '2, 11, 25, 37' y la curva de error se ajusto mejor al aplicar el modelo para secuenciadores de bins]
 
 # Inferir e inspeccionar ASVs
 
@@ -159,53 +127,24 @@ typeof(dada_forward) # It's a list
 length(dada_forward) # How big is it? One per sample!
 
 # What doees it look like for each sample?  
-dada_forward$`ANF-004`
-
-# Reverse ASVs
-dada_reverse <- 
-  dada(filtered_reverse_reads,
-       err = error_reverse_reads ,
-       multithread = n_threads)
-
-# Check data 
-dada_reverse[30]
-```
-
-## Mergear los ASVs 
-```{r merge-ASVs}
-merged_ASVs <- 
-  mergePairs(dada_forward, filtered_forward_reads,
-             dada_reverse, filtered_reverse_reads,
-             verbose = TRUE)
-
-# Evaluate the data output 
-typeof(merged_ASVs) # A list
-length(merged_ASVs) # Length of the number of samples!
-head(names(merged_ASVs)) # Here, we can access our current sample names
-
-# Inspect further for each sample
-head(merged_ASVs, n = 2) # A dataframe for each sample
-# We have a dataframe in each part of our list! What are in the columns? 
-glimpse(merged_ASVs$`ANF-004`)
-
-summary(sapply(merged_ASVs, nrow))  # Number of merged reads per sample
-
-# Obtener un resumen de las regiones de solapamiento de los merged_ASVs
-summary(unlist(lapply(merged_ASVs, "[[", "nmatch")))
+dada_forward$`O17`
 ```
 
 ## Conteo de ASVs puros 
 ```{r raw-ASV-count-table}
 # Raw ASV
-raw_ASV_table <- makeSequenceTable(merged_ASVs)
+raw_ASV_table <- makeSequenceTable(dada_forward)
 
 # Intuition Check: Type and dimensions of the data
 dim(raw_ASV_table)
 typeof(raw_ASV_table)
 class(raw_ASV_table)
 
+# Crear el directorio si no existe
+if(!dir.exists("data/02_Assign_ASVs")) dir.create("data/02_Assign_ASVs", recursive = TRUE)
+
 # write out raw_asv_table 
-write.table(raw_ASV_table, file = "data/its/02_Assign_ASVs/raw_ASV_counts.tsv",
+write.table(raw_ASV_table, file = "data/02_Assign_ASVs/raw_ASV_counts.tsv",
             sep = "\t", quote = FALSE, col.names = NA)
 ```
 
@@ -214,16 +153,16 @@ write.table(raw_ASV_table, file = "data/its/02_Assign_ASVs/raw_ASV_counts.tsv",
 # Calculate summary stats
 # Longest ASV?
 maxLength_ASV <- max(nchar(getSequences(raw_ASV_table)))
-
+maxLength_ASV
 # Shortest ASV?
 minLength_ASV <- min(nchar(getSequences(raw_ASV_table))) 
-
+minLength_ASV 
 # Mean ASV length?
 meanLength_ASV <- mean(nchar(getSequences(raw_ASV_table))) 
-
+meanLength_ASV
 # Median ASV length?
 medianLength_ASV <- median(nchar(getSequences(raw_ASV_table))) 
-
+medianLength_ASV
 # Create a table to Inspect the distribution of sequence lengths of all ASVs in dataset 
 table(nchar(getSequences(raw_ASV_table)))
 ```
@@ -243,14 +182,25 @@ plot_ASVLength_raw <-
 plot_ASVLength_raw
 ```
 
-<span style="color: red;">Preguntas 2: Cual es el largo esperado de los ASVs sin primers? Cual fue la region minima de solapamiento? Cual es el valor default de region minima de solapamiento? 
-[En ITS es variable entonces queremos ver una curva con forma de campana, sobre todo que tenga un decrecimiento suavizado. La region minima de solapamiento fue 12 porque ese es el valor default de la funcion]
+## Trim ASV lengths 
+```{r trim-ASVs}
+# Subset only ASVs that are 125 bps long 
+raw_ASV_table_trimmed <- 
+  raw_ASV_table[,nchar(colnames(raw_ASV_table)) == 115]
+
+# Inspect the distribution of sequence lengths of all ASVs in dataset 
+table(nchar(getSequences(raw_ASV_table_trimmed)))
+
+# What proportion of total ASV sequences are left in the data? 
+percRetained_Trimmed <- sum(raw_ASV_table_trimmed)/sum(raw_ASV_table)
+percRetained_Trimmed # Show it 
+```
 
 ## Remover Chimeras
 ```{r rm-chimeras, fig.width=3.5, fig.height=3}
 # Remove the chimeras in the raw ASV table
 noChimeras_ASV_table <- 
-  removeBimeraDenovo(raw_ASV_table, 
+  removeBimeraDenovo(raw_ASV_table_trimmed, 
                      method="consensus", 
                      multithread = n_threads, 
                      verbose=TRUE)
@@ -260,7 +210,7 @@ dim(noChimeras_ASV_table)
 
 # Chimera removal compared to raw  
 percRetained_chimerasRaw <-sum(noChimeras_ASV_table)/sum(raw_ASV_table)
-
+percRetained_chimerasRaw
 # Plot it 
 plot_ASVLength_NoChimeras <- 
   data.frame(Seq_Length_NoChim = nchar(getSequences(noChimeras_ASV_table))) %>%
@@ -288,14 +238,12 @@ getN <- function(x) sum(getUniques(x))
 
 # Make the table to track the seqs 
 track <- cbind(sapply(dada_forward, getN),
-               sapply(dada_reverse, getN),
-               sapply(merged_ASVs, getN),
                rowSums(noChimeras_ASV_table))
 
 head(track)
 
 # Update column names to be more informative (most are missing at the moment!)
-colnames(track) <- c("denoisedF", "denoisedR", "merged", "nochim")
+colnames(track) <- c("denoisedF", "nochim")
 rownames(track) <- row.names(noChimeras_ASV_table)
 
 # Generate a dataframe to track the reads through our DADA2 pipeline
@@ -360,21 +308,20 @@ plot_ReadDepth + plot_ASVRichness + plot_ReadDepth_ASVRichness +
     plot_annotation(tag_levels = 'A')
 ```
 
-<span style="color: red;">Preguntas 3:  Que proporcion de los ASVs se mantuvo despues de quitar quimeras? Hay algun detalle adicional en relacion a la retencion de muestras que puedas mencionar? </span>
-
-[La mayoria de ASVs se retuvieron despues de eliminar quimeras y la mayoria de las muestras 
-tienen alrededor de 50k reads, adicional no parece haber ninguna relacion entre 
-la profundidad de secuenciamiento y el numero de ASVs, algo que da mas seguridad al analisis]
-
 # Asignar taxonomia
 
 ```{r assign-tax}
 # Assign taxonomy 
-taxa_train <- 
+taxa_tax <- 
   assignTaxonomy(noChimeras_ASV_table, 
-                 refFasta = "/opt/curso_16s/bases_de_datos/amplicones/sh_general_release_unite_all_19.02.2025.fasta",
+                 refFasta = "/opt/curso_16s/bases_de_datos/amplicones/silva_nr99_v138.1_train_set.fa.gz",
                  tryRC = TRUE,
                  multithread = n_threads)
+# Add the genus/species information 
+taxa_train <- 
+  addSpecies(taxa_tax, 
+              refFasta = "/opt/curso_16s/bases_de_datos/amplicones/silva_species_assignment_v138.1.fa.gz")
+
 # Inspect the taxonomy 
 glimpse(taxa_train) # Note that the rownames are the ASV sequences!
 # Let's removing the ASV sequence rownames for display only
@@ -432,7 +379,7 @@ num_ASVs
 # which is where we will place the new operational ASV names 
 ASV_headers <- vector(num_ASVs, mode = "character")
 
-# Let's mae sure we have an empty vector!
+# Let's make sure we have an empty vector!
 ASV_headers[1:5]
 length(ASV_headers) # looks good! 
 
@@ -462,12 +409,12 @@ final_ASV_table[1:5, 1:5]
 ```{r write-asv-tables}
 # 1. Write count table with ASV sequence names
 write.table(final_ASV_table_withSeqs, 
-            file = "data/its/02_Assign_ASVs/ASV_table_withSeqNames.tsv", 
+            file = "data/02_Assign_ASVs/ASV_table_withSeqNames.tsv", 
             sep = "\t", quote = FALSE, col.names = NA)
 
 # 2. Write count table with ASV numbered names (e.g. ASV_1, ASV_2, etc)
 write.table(final_ASV_table, 
-            file = "data/its/02_Assign_ASVs/ASV_table.tsv", 
+            file = "data/02_Assign_ASVs/ASV_table.tsv", 
             sep = "\t", quote = FALSE, col.names = NA)
 ```
 
@@ -522,7 +469,7 @@ stopifnot(ASV_tax_table$ASV == rownames(ASV_tax_table),
 ```{r write-tax-table}
 # Write the table 
 write.table(ASV_tax_table, 
-            file = "data/its/02_Assign_ASVs/ASV_taxonomy.tsv", 
+            file = "data/02_Assign_ASVs/ASV_taxonomy.tsv", 
             sep = "\t", quote = FALSE, col.names = NA)
 ```
 
@@ -530,64 +477,68 @@ write.table(ASV_tax_table,
 
 ### Importar metadata y agregar las calidades de agua a las muestras
 ```{r load-metadata}
-# Importar la tabla de promedios de calidad de agua
-agua_df <- read_csv("data/its/metadata/agua_promedios.csv", col_names = TRUE) %>%
-  clean_names()
+# 1. Crear el dataframe con comillas en los strings
+metadata_df <- tribble(
+  ~Subject_ID, ~Age, ~Gender, ~sample_names,
+  "O24", 4,  "m", "O24",
+  "O20", 7,  "f", "O20",
+  "O23", 7,  "f", "O23",
+  "O21", 8,  "f", "O21",
+  "O3",  11, "m", "O3",
+  "O11", 11, "m", "O11",
+  "O9",  12, "f", "O9",
+  "O2",  12, "m", "O2",
+  "O19", 13, "m", "O19",
+  "O18", 17, "f", "O18",
+  "O49", 19, "m", "O49",
+  "O51", 19, "m", "O51",
+  "O5",  20, "m", "O5",
+  "O50", 22, "m", "O50",
+  "O22", 23, "f", "O22",
+  "O25", 35, "f", "O25",
+  "O4",  36, "m", "O4",
+  "O8",  40, "m", "O8",
+  "O10", 40, "m", "O10",
+  "O12", 45, "f", "O12",
+  "O16", 45, "f", "O16",
+  "O17", 46, "m", "O17",
+  "O14", 47, "f", "O14",
+  "O13", 48, "f", "O13",
+  "O6",  48, "m", "O6",
+  "O7",  50, "m", "O7",
+  "O54", NA,  NA, "O54" 
+) %>%
+  # 2. Añadir la comunidad y la locación a todas las muestras
+  mutate(
+    Community = "Yanomami",
+    Location = "Venezuela"
+  )
 
-# Estandarizar los nombres de las muestras
-track_counts_df$sample_names <- sapply(strsplit(track_counts_df$sample_names, "_"), '[', 1)
-  
-# Como se ve despues? 
-head(track_counts_df)
+# 3. Inspeccionar los metadatos generados
+glimpse(metadata_df)
 
-# Ensamblar la metadata  
-metadata_fixed <-read_csv("data/its/metadata/metadata.csv", col_names = TRUE) %>%
-  clean_names() %>%
-  # Renombrar la columna de nombres para que sea sample_names
-  dplyr::rename(sample_names = codigo) %>%
-  
-  # Elimina las filas que no tenian muestras secuenciadas
-  drop_na(sample_names) %>%
-  
-  # Eliminar filas que tengan guiones bajos pero no codigo de muestra
-  filter(!str_detect(sample_names, "^_+$|^-+$")) %>%
-  
-  # Estandarizar el nombre de las muestras
-  mutate(sample_names = str_replace_all(sample_names, " ", "-")) %>%
-  mutate(sample_names = str_trim(sample_names)) %>%
-  # Inyectar las calidades promedio de agua por localidad
-  left_join(agua_df, by = "localidad") %>%
-  
-  # Inner_join para ignorar las cosas no secuenciadas y añadir stats DADA2
-  inner_join(track_counts_df, by = "sample_names") %>%
-  
-  # Prueba de sanidad para que solo haya un registro por muestra
-  distinct(sample_names, .keep_all = TRUE) %>%
-  
-  # Phyloseq exige que los identificadores de muestra estén asignados como 'rownames' 
-  # para poder ensamblar el objeto S4. Sin embargo, las herramientas de Tidyverse 
-  # (como dplyr y ggplot2) operan sobre columnas explícitas y no leen los rownames.
-  # Como la función 'column_to_rownames' consume (elimina) la columna que se le pasa, 
-  # creamos una copia temporal para sacrificarla en este paso. Esto satisface el 
-  # requisito de Phyloseq y conserva la columna original 'sample_names' intacta 
-  # para uso futuro en tidyverse y facil acceso a la metadata
-  mutate(rownames_temp = sample_names) %>% 
-  column_to_rownames(var = "rownames_temp")
-# Verificar dimensiones finales
-dim(metadata_fixed)
+# 4. Guardar como archivo TSV
+write_tsv(metadata_df, file = "data/metadata/metadata.tsv")
+
+# Preparar para phyloseq
+metadata_phyloseq <- metadata_df %>%
+  # Phyloseq requiere que los identificadores de muestra sean los rownames
+  column_to_rownames(var = "sample_names")
+
 ```
 
 ### Pasar a phyloseq
 ```{r phyloseq-handoff}
+
 raw_physeq <-
   phyloseq::phyloseq(otu_table(final_ASV_table, taxa_are_rows = TRUE),
-         sample_data(metadata_fixed),
+         sample_data(metadata_phyloseq),
          tax_table(as.matrix(ASV_tax_table)))
 
 raw_physeq
 
 #save
-save(raw_physeq, file = "data/its/02_Assign_ASVs/raw_physeq.RData")
+save(raw_physeq, file = "data/02_Assign_ASVs/raw_physeq.RData")
 ```
 
 # Final info for Reproducibility 

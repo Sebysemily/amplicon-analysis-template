@@ -13,6 +13,8 @@ analysis/00_multiqc/its/*
 /ASV_tables/ven/analysis/00_multiqc/multiqc_report/multiqc_data
 *.fq
 *.fastq
-*.fq.gzip
-*.fastq.gzip
+*.fq.gz
+*.fastq.gz
 *.Rproj
+/ASV_tables/ven/analysis/00_multiqc/fastqc
+/ASV_tables/ven/analysis/00_multiqc/multiqc_data
