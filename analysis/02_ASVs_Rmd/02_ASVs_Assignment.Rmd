@@ -463,6 +463,18 @@ final_ASV_table[1:5, 1:5]
 #View(final_ASV_table) # To view the table
 ``` 
 
+### Escribir tablas de ASVs
+```{r write-asv-tables}
+# 1. Write count table with ASV sequence names
+write.table(final_ASV_table_withSeqs, 
+            file = "data/its/02_Assign_ASVs/ASV_table_withSeqNames.tsv", 
+            sep = "\t", quote = FALSE, col.names = NA)
+
+# 2. Write count table with ASV numbered names (e.g. ASV_1, ASV_2, etc)
+write.table(final_ASV_table, 
+            file = "data/its/02_Assign_ASVs/ASV_table.tsv", 
+            sep = "\t", quote = FALSE, col.names = NA)
+```
 
 ## 2. Taxonomy Table 
 
